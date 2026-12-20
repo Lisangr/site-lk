@@ -57,6 +57,15 @@ export function OrderSummaryCard({ order, onChangeStatus }: OrderSummaryCardProp
   const payment = order.payment_status ? PAYMENT_LABELS[order.payment_status] : undefined
   const processed = order.processed_count ?? order.items.filter((i) => i.item_status !== 'pending').length
   const total = order.total_count ?? order.items.length
+  const pendingPositions = order.items
+    .map((it, i) => (it.item_status === 'pending' ? i + 1 : null))
+    .filter((n): n is number => n !== null)
+  const pendingNote =
+    pendingPositions.length === 1
+      ? `Сумма предварительная — изменится после подбора ${pendingPositions[0]}-й позиции.`
+      : pendingPositions.length > 1
+        ? `Сумма предварительная — изменится после подбора позиций ${pendingPositions.join(', ')}.`
+        : null
 
   return (
     <Card className="overflow-hidden">
@@ -96,10 +105,9 @@ export function OrderSummaryCard({ order, onChangeStatus }: OrderSummaryCardProp
                 <span className="font-semibold text-slate-900 tabular-nums">
                   {formatCurrency(order.total_amount, order.currency)}
                 </span>
-                {(order.pending_count ?? 0) > 0 && (
+                {pendingNote && (
                   <span className="mt-0.5 block text-xs font-normal text-amber-700">
-                    Предварительно: {order.pending_count} поз. ожидают подбора — сумма
-                    уточнится после их оценки
+                    {pendingNote}
                   </span>
                 )}
               </span>
@@ -129,11 +137,8 @@ export function OrderSummaryCard({ order, onChangeStatus }: OrderSummaryCardProp
             }`}
           >
             <p>{meta.description}</p>
-            {(order.pending_count ?? 0) > 0 && (
-              <p className="mt-1 text-amber-800">
-                Итог по заявке предварительный: {order.pending_count} поз. ещё не подобраны,
-                сумма уточнится после их оценки.
-              </p>
+            {pendingNote && (
+              <p className="mt-1 text-amber-800">{pendingNote}</p>
             )}
             {meta.actionRequired && meta.actionHint && (
               <p className="mt-1 flex items-center gap-1.5 font-medium text-amber-800">

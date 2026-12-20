@@ -75,7 +75,7 @@ export function ItemsTable({ items, currency, totalAmount }: ItemsTableProps) {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск по позиции или предложению…"
+              placeholder="Поиск по позиции или артикулу"
               className="pl-9"
             />
           </div>
