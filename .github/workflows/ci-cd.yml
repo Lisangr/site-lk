@@ -105,23 +105,23 @@ jobs:
 
       - name: Post-deploy HTTPS smoke check
         env:
-          SITE_RAW: ${{ secrets.SITE_URL || vars.SITE_URL || secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
+           SITE_RAW: ${{ secrets.SITE_URL || vars.SITE_URL || secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
         run: |
-          : "${SITE_RAW:?Set SITE_ADDRESS or SITE_URL in Secrets/Variables!}"
-          case "$SITE_RAW" in
-            http://*|https://*) SITE_URL="${SITE_RAW%/}" ;;
-            *) SITE_URL="https://${SITE_RAW%/}" ;;
-          esac
-          for i in $(seq 1 12); do
-            if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
-              echo "Frontend is up!"
-              break
-            fi
-            echo "Waiting for service ($i/12)..."
-            sleep 5
-          done
-          curl -fsSI "${SITE_URL}/"
-          curl -fsS "${SITE_URL}/api/orders/current" | grep -q "853933"
+           : "${SITE_RAW:?Set SITE_ADDRESS or SITE_URL in Secrets/Variables!}"
+           case "$SITE_RAW" in
+             http://*|https://*) SITE_URL="${SITE_RAW%/}" ;;
+             *) SITE_URL="https://${SITE_RAW%/}" ;;
+           esac
+           for i in $(seq 1 12); do
+             if curl -fsS --connect-timeout 5 --max-time 15 "${SITE_URL}/" | grep -qi "html"; then
+               echo "Frontend is up!"
+               break
+             fi
+             echo "Waiting for service ($i/12)..."
+             sleep 5
+           done
+           curl -fsSI --connect-timeout 5 --max-time 15 "${SITE_URL}/"
+           curl -fsS --connect-timeout 5 --max-time 15 "${SITE_URL}/api/orders/current" | grep -q "853933"
 
       - name: Write deployment summary
         if: success()
