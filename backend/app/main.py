@@ -5,15 +5,21 @@ import os
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from openpyxl import Workbook
 from pydantic import BaseModel
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, delete, select, text
+from sqlalchemy import Float, ForeignKey, Integer, String, Text, delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    mapped_column,
+    relationship,
+    selectinload,
+)
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+asyncpg://app:app_secret_password@db:5432/customer_portal")
 DATA_DIR = Path(os.getenv("DATA_DIR", "/app/data"))
@@ -34,9 +40,9 @@ class Order(Base):
     created_at: Mapped[str] = mapped_column(String(50), default=lambda: datetime.now().strftime("%d.%m.%Y"))
     status: Mapped[str] = mapped_column(String(100), default="Подбор товаров")
     currency: Mapped[str] = mapped_column(String(10), default="RUB")
-    payment_status: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    processed_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    total_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    payment_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    processed_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     raw_payload: Mapped[str] = mapped_column(Text, default="{}")
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
@@ -50,12 +56,12 @@ class OrderItem(Base):
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
     sku: Mapped[str] = mapped_column(String(100), default="")
     name: Mapped[str] = mapped_column(String(500), default="")
-    supplier_name: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    supplier_name: Mapped[str | None] = mapped_column(String(500), nullable=True)
     unit: Mapped[str] = mapped_column(String(50), default="шт")
     quantity: Mapped[float] = mapped_column(Float, default=0.0)
     price: Mapped[float] = mapped_column(Float, default=0.0)
     total: Mapped[float] = mapped_column(Float, default=0.0)
-    shipping_eta: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    shipping_eta: Mapped[str | None] = mapped_column(String(200), nullable=True)
     item_status: Mapped[str] = mapped_column(String(50), default="matched")
 
     order: Mapped["Order"] = relationship(back_populates="items")
@@ -67,7 +73,7 @@ class StatusHistory(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="CASCADE"))
     status: Mapped[str] = mapped_column(String(100))
-    comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[str] = mapped_column(String(50), default=lambda: datetime.now().strftime("%d.%m.%Y %H:%M"))
 
     order: Mapped["Order"] = relationship(back_populates="history")
@@ -78,7 +84,7 @@ async def get_db():
         yield session
 
 
-def _find_file(ext: str) -> Optional[Path]:
+def _find_file(ext: str) -> Path | None:
     if not DATA_DIR.exists():
         return None
     files = sorted(DATA_DIR.glob(f"*{ext}"))
@@ -167,9 +173,6 @@ async def seed_database(session: AsyncSession):
     if json_file:
         payload = json.loads(json_file.read_text(encoding="utf-8"))
 
-    payer = payload.get("payer") or payload.get("buyer") or {}
-    supplier = payload.get("supplier") or {}
-
     order = Order(
         number=str(payload.get("number") or payload.get("order_number") or "УЧЕБНАЯ-ЗАЯВКА-01"),
         created_at=str(payload.get("date") or payload.get("created_at") or datetime.now().strftime("%d.%m.%Y")),
@@ -230,7 +233,7 @@ app = FastAPI(
 
 class StatusUpdateBody(BaseModel):
     status: str
-    comment: Optional[str] = None
+    comment: str | None = None
 
 
 @app.get("/api/health")

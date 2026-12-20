@@ -1,7 +1,14 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: app_secret_password
@@ -12,11 +19,12 @@ services:
       test: ["CMD-SHELL", "pg_isready -U app -d customer_portal"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   backend:
     build: ./backend
     restart: unless-stopped
+    logging: *default-logging
     environment:
       DATABASE_URL: postgresql+asyncpg://app:app_secret_password@db:5432/customer_portal
       DATA_DIR: /app/data
@@ -24,18 +32,30 @@ services:
       - "8000:8000"
     volumes:
       - ./data:/app/data:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/health')\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
 
   frontend-builder:
     build: ./frontend
+    logging: *default-logging
     volumes:
       - frontend_dist:/app/dist
 
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    logging: *default-logging
     ports:
       - "80:80"
       - "443:443"
@@ -45,8 +65,10 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - backend
-      - frontend-builder
+      backend:
+        condition: service_healthy
+      frontend-builder:
+        condition: service_completed_successfully
 
 volumes:
   pg_data:

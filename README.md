@@ -21,7 +21,11 @@
 docker compose up -d --build
 ```
 
-- Приложение: `http://localhost` (Caddy, локальный режим без TLS — см. Caddyfile)
+- Приложение: `http://localhost` — для локального запуска без домена замените
+  первую строку `Caddyfile` на `:80` (иначе Caddy попытается выпустить сертификат
+  для прод-домена, что локально не пройдёт проверку Let's Encrypt)
+- Для production-домена в `Caddyfile` уже указан `45-10-55-176.nip.io` с
+  security-заголовками — просто оставьте его и откройте `https://45-10-55-176.nip.io`
 - API напрямую: `http://localhost:8000`
 - Swagger-документация API: `http://localhost:8000/api/docs`
 

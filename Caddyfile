@@ -1,5 +1,13 @@
-:80 {
-    encode gzip
+45-10-55-176.nip.io {
+    encode zstd gzip
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
 
     handle /api/* {
         reverse_proxy backend:8000
