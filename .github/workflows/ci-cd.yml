@@ -106,7 +106,7 @@ jobs:
 
       - name: Post-deploy HTTPS smoke check
         env:
-          SITE_URL: ${{ vars.SITE_URL || vars.SITE_ADDRESS }}
+          SITE_URL: ${{ secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
         run: |
           for i in $(seq 1 12); do
             if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
@@ -122,7 +122,7 @@ jobs:
       - name: Write deployment summary
         if: success()
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
         run: |
           {
             echo "### Deployed successfully :rocket:"
