@@ -106,7 +106,7 @@ jobs:
 
       - name: Post-deploy HTTPS smoke check
         env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://45-10-55-176.nip.io' }}
+          SITE_URL: ${{ vars.SITE_URL || vars.SITE_ADDRESS }}
         run: |
           for i in $(seq 1 12); do
             if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
