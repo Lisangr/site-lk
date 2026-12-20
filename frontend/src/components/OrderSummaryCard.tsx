@@ -96,6 +96,12 @@ export function OrderSummaryCard({ order, onChangeStatus }: OrderSummaryCardProp
                 <span className="font-semibold text-slate-900 tabular-nums">
                   {formatCurrency(order.total_amount, order.currency)}
                 </span>
+                {(order.pending_count ?? 0) > 0 && (
+                  <span className="mt-0.5 block text-xs font-normal text-amber-700">
+                    Предварительно: {order.pending_count} поз. ожидают подбора — сумма
+                    уточнится после их оценки
+                  </span>
+                )}
               </span>
             </div>
           </div>
@@ -123,6 +129,12 @@ export function OrderSummaryCard({ order, onChangeStatus }: OrderSummaryCardProp
             }`}
           >
             <p>{meta.description}</p>
+            {(order.pending_count ?? 0) > 0 && (
+              <p className="mt-1 text-amber-800">
+                Итог по заявке предварительный: {order.pending_count} поз. ещё не подобраны,
+                сумма уточнится после их оценки.
+              </p>
+            )}
             {meta.actionRequired && meta.actionHint && (
               <p className="mt-1 flex items-center gap-1.5 font-medium text-amber-800">
                 <AlertCircle className="h-4 w-4" />
