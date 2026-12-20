@@ -1,5 +1,7 @@
 # Кабинет покупателя — прототип B2B-портала
 
+[![CI/CD](https://github.com/Lisangr/site-lk/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Lisangr/site-lk/actions/workflows/ci-cd.yml)
+
 Фронтенд-прототип личного кабинета покупателя для торговой компании: покупатель видит,
 как обрабатывается его заявка, текущий статус, выбранные товары поставщиков с ценами
 и может скачать счёт в PDF.
