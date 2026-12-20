@@ -74,9 +74,11 @@ jobs:
     steps:
       - name: Setup SSH
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY || vars.VPS_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS || vars.VPS_KNOWN_HOSTS }}
         run: |
+          : "${SSH_PRIVATE_KEY:?VPS_SSH_KEY is empty!}"
+          : "${SSH_KNOWN_HOSTS:?VPS_KNOWN_HOSTS is empty!}"
           install -d -m 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
@@ -85,12 +87,15 @@ jobs:
 
       - name: Deploy via SSH
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          APP_DIR: ${{ vars.APP_DIR || '/opt/site-lk' }}
+          VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER || vars.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || vars.VPS_PORT }}
+          APP_DIR: ${{ vars.APP_DIR || secrets.APP_DIR || '/opt/site-lk' }}
         run: |
-          ssh -p "${VPS_PORT:-22}" -o BatchMode=yes "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+          : "${VPS_HOST:?VPS_HOST is empty!}"
+          : "${VPS_USER:?VPS_USER is empty!}"
+          : "${VPS_PORT:?VPS_PORT is empty!}"
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
             set -euo pipefail
             cd "${APP_DIR}"
             git fetch origin main
