@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://45-10-55-176.nip.io/
+      url: ${{ vars.SITE_URL }}
 
     steps:
       - name: Setup SSH
@@ -99,25 +99,29 @@ jobs:
           EOF
 
       - name: Post-deploy HTTPS smoke check
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
         run: |
           for i in $(seq 1 12); do
-            if curl -fsS https://45-10-55-176.nip.io/ | grep -qi "html"; then
+            if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
               echo "Frontend is up!"
               break
             fi
             echo "Waiting for service ($i/12)..."
             sleep 5
           done
-          curl -fsSI https://45-10-55-176.nip.io/
-          curl -fsS https://45-10-55-176.nip.io/api/orders/current | grep -q "853933"
+          curl -fsSI "${SITE_URL}/"
+          curl -fsS "${SITE_URL}/api/orders/current" | grep -q "853933"
 
       - name: Write deployment summary
         if: success()
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
         run: |
           {
             echo "### Deployed successfully :rocket:"
             echo "- **Commit:** \`${GITHUB_SHA::7}\`"
-            echo "- **URL:** https://45-10-55-176.nip.io/"
+            echo "- **URL:** ${SITE_URL}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup SSH key

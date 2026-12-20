@@ -1,4 +1,4 @@
-45-10-55-176.nip.io {
+{$SITE_ADDRESS} {
     encode zstd gzip
 
     header {
