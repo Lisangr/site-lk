@@ -107,6 +107,10 @@ Vite проксирует `/api` на `http://localhost:8000` (см. `vite.confi
 - **Интеграция с учётным контуром:** backend как anti-corruption layer —
   синхронизация заявок/позиций из ERP по очереди (Kafka/RabbitMQ) или polling.
 
+## CI/CD и эксплуатация
+
+Настроен GitHub Actions пайплайн (`.github/workflows/ci-cd.yml`): на каждый push/PR выполняются `tsc --noEmit`, сборка Vite, линтер `ruff`, тесты `pytest` и валидация `docker compose config`. При прохождении проверок в `main` выполняется автодеплой на VPS по SSH (с верификацией `known_hosts`), обновлением контейнеров, очисткой старых образов и post-deploy smoke-проверкой доступности HTTPS и API. В `docker-compose.yml` настроены healthcheck'и и ротация логов, в Caddy — zstd/gzip и security-заголовки.
+
 ## Ограничения прототипа и использование AI
 
 - Работа ведётся с одной «текущей» учебной заявкой (`/api/orders/current`) без авторизации и разграничения прав между компаниями.
