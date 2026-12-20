@@ -18,9 +18,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 20
           cache: npm
@@ -37,9 +37,9 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -59,7 +59,7 @@ jobs:
     name: Docker Compose Validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker compose config -q
 
   deploy:
@@ -69,7 +69,6 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: ${{ vars.SITE_URL }}
 
     steps:
       - name: Setup SSH
@@ -95,7 +94,7 @@ jobs:
           : "${VPS_HOST:?VPS_HOST is empty!}"
           : "${VPS_USER:?VPS_USER is empty!}"
           : "${VPS_PORT:?VPS_PORT is empty!}"
-          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
             set -euo pipefail
             cd "${APP_DIR}"
             git fetch origin main
@@ -106,8 +105,13 @@ jobs:
 
       - name: Post-deploy HTTPS smoke check
         env:
-          SITE_URL: ${{ secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
+          SITE_RAW: ${{ secrets.SITE_URL || vars.SITE_URL || secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
         run: |
+          : "${SITE_RAW:?Set SITE_ADDRESS or SITE_URL in Secrets/Variables!}"
+          case "$SITE_RAW" in
+            http://*|https://*) SITE_URL="${SITE_RAW%/}" ;;
+            *) SITE_URL="https://${SITE_RAW%/}" ;;
+          esac
           for i in $(seq 1 12); do
             if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
               echo "Frontend is up!"
@@ -121,13 +125,11 @@ jobs:
 
       - name: Write deployment summary
         if: success()
-        env:
-          SITE_URL: ${{ secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
         run: |
           {
             echo "### Deployed successfully :rocket:"
             echo "- **Commit:** \`${GITHUB_SHA::7}\`"
-            echo "- **URL:** ${SITE_URL}"
+            echo "- **Environment:** production"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup SSH key
