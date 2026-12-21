@@ -222,8 +222,10 @@ react-hooks), `npm test` (Vitest + React Testing Library: форматирова
   Поднимает Prometheus (scrape `backend:8000/metrics` + `postgres_exporter`),
   Grafana с готовым дашбордом «Customer Portal» (доступность сервисов,
   RPS, latency p95, 5xx, соединения и транзакции Postgres) и
-  `postgres_exporter`. Порты: Grafana `3000`, Prometheus `9090`;
-  пароль администратора — `GRAFANA_ADMIN_PASSWORD` в `.env`.
+  `postgres_exporter`. Порты Grafana `3000` и Prometheus `9090` привязаны к
+  `127.0.0.1` — наружу не торчат, доступ через SSH-туннель
+  (`ssh -L 3000:127.0.0.1:3000 user@vps`); пароль администратора —
+  `GRAFANA_ADMIN_PASSWORD` в `.env`.
 
 ## Ограничения прототипа и использование AI
 
