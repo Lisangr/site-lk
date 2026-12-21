@@ -46,14 +46,10 @@ services:
       db:
         condition: service_healthy
 
-  frontend-builder:
-    build: ./frontend
-    logging: *default-logging
-    volumes:
-      - frontend_dist:/app/dist
-
-  caddy:
-    image: caddy:2-alpine
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -62,18 +58,13 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - frontend_dist:/srv:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
       backend:
         condition: service_healthy
-      frontend-builder:
-        condition: service_completed_successfully
 
 volumes:
   pg_data:
-  frontend_dist:
   caddy_data:
   caddy_config:

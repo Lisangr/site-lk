@@ -18,9 +18,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
@@ -37,9 +37,9 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
@@ -59,16 +59,76 @@ jobs:
     name: Docker Compose Validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
       - run: docker compose config -q
+      - run: docker compose -f docker-compose.prod.yml config -q
+
+  images:
+    name: Build & push images (GHCR)
+    needs: [frontend, backend, compose-validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags (backend)
+        id: meta-backend
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/lisangr/site-lk-backend
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Image tags (web)
+        id: meta-web
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/lisangr/site-lk-web
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build & push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta-backend.outputs.tags }}
+          labels: ${{ steps.meta-backend.outputs.labels }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+
+      - name: Build & push web
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.web
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
 
   deploy:
     name: Deploy to VPS
-    needs: [frontend, backend, compose-validate]
+    needs: [images]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
       name: production
+      url: ${{ vars.SITE_URL }}
 
     steps:
       - name: Setup SSH
@@ -85,6 +145,7 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
 
       - name: Deploy via SSH
+        id: deploy
         env:
           VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER || vars.VPS_USER }}
@@ -94,42 +155,68 @@ jobs:
           : "${VPS_HOST:?VPS_HOST is empty!}"
           : "${VPS_USER:?VPS_USER is empty!}"
           : "${VPS_PORT:?VPS_PORT is empty!}"
-          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
             set -euo pipefail
             cd "${APP_DIR}"
             git fetch origin main
             git reset --hard origin/main
-            docker compose up -d --build --remove-orphans
-            docker image prune -f --filter "until=24h"
+            touch .env
+            PREV_TAG=\$(grep '^IMAGE_TAG=' .env | cut -d= -f2- || true)
+            if [ -n "\${PREV_TAG}" ]; then echo "\${PREV_TAG}" > .prev_tag; fi
+            grep -v '^IMAGE_TAG=' .env > .env.new || true
+            echo "IMAGE_TAG=sha-${GITHUB_SHA:0:7}" >> .env.new
+            mv .env.new .env
+            docker compose -f docker-compose.prod.yml pull
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
           EOF
 
       - name: Post-deploy HTTPS smoke check
+        id: smoke
         env:
-           SITE_RAW: ${{ secrets.SITE_URL || vars.SITE_URL || secrets.SITE_ADDRESS || vars.SITE_ADDRESS }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://45-10-55-176.nip.io' }}
         run: |
-           : "${SITE_RAW:?Set SITE_ADDRESS or SITE_URL in Secrets/Variables!}"
-           case "$SITE_RAW" in
-             http://*|https://*) SITE_URL="${SITE_RAW%/}" ;;
-             *) SITE_URL="https://${SITE_RAW%/}" ;;
-           esac
-           for i in $(seq 1 12); do
-             if curl -fsS --connect-timeout 5 --max-time 15 "${SITE_URL}/" | grep -qi "html"; then
-               echo "Frontend is up!"
-               break
-             fi
-             echo "Waiting for service ($i/12)..."
-             sleep 5
-           done
-           curl -fsSI --connect-timeout 5 --max-time 15 "${SITE_URL}/"
-           curl -fsS --connect-timeout 5 --max-time 15 "${SITE_URL}/api/orders/current" | grep -q "853933"
+          for i in $(seq 1 12); do
+            if curl -fsS "${SITE_URL}/" | grep -qi "html"; then
+              echo "Frontend is up!"
+              break
+            fi
+            echo "Waiting for service ($i/12)..."
+            sleep 5
+          done
+          curl -fsSI "${SITE_URL}/"
+          curl -fsS "${SITE_URL}/api/orders/current" | grep -q "853933"
+
+      - name: Rollback to previous image tag
+        if: steps.smoke.outcome == 'failure'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST || vars.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER || vars.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT || vars.VPS_PORT }}
+          APP_DIR: ${{ vars.APP_DIR || secrets.APP_DIR || '/opt/site-lk' }}
+        run: |
+          ssh -p "$VPS_PORT" -o BatchMode=yes -o ConnectTimeout=10 "${VPS_USER}@${VPS_HOST}" bash -s <<EOF
+            set -euo pipefail
+            cd "${APP_DIR}"
+            PREV_TAG=\$(cat .prev_tag)
+            echo "Rolling back to IMAGE_TAG=\${PREV_TAG}"
+            touch .env
+            grep -v '^IMAGE_TAG=' .env > .env.new || true
+            echo "IMAGE_TAG=\${PREV_TAG}" >> .env.new
+            mv .env.new .env
+            docker compose -f docker-compose.prod.yml pull || true
+            docker compose -f docker-compose.prod.yml up -d
+          EOF
 
       - name: Write deployment summary
         if: success()
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://45-10-55-176.nip.io' }}
         run: |
           {
             echo "### Deployed successfully :rocket:"
             echo "- **Commit:** \`${GITHUB_SHA::7}\`"
-            echo "- **Environment:** production"
+            echo "- **Image tag:** \`sha-${GITHUB_SHA:0:7}\`"
+            echo "- **URL:** ${SITE_URL}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup SSH key

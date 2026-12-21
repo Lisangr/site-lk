@@ -12,8 +12,8 @@
   - *Почему выбраны:* строгий TypeScript снижает риск ошибок в контрактах API и денежных расчётах (цены хранятся в копейках); Vite даёт быструю сборку и удобное проксирование `/api` в dev-режиме; Tailwind CSS позволяет быстро выстроить аккуратную B2B-иерархию и адаптивную вёрстку под десктоп и мобильные устройства без лишних зависимостей.
 - **Backend (дополнение):** Python, FastAPI + SQLAlchemy (async) + PostgreSQL.
   - *Почему выбраны:* FastAPI обеспечивает быструю разработку типизированного REST API с автогенерацией OpenAPI/Swagger (`/api/docs`) и удобную потоковую отдачу файлов (PDF/отчёт); связка async SQLAlchemy + PostgreSQL позволяет хранить состояние заявки, историю смены статусов и поддерживать корректный сброс демо-данных без ручного редактирования файлов.
-- **Инфраструктура:** Docker Compose (`db` + `backend` + `frontend-builder` + Caddy).
-  - *Почему выбраны:* единый `docker compose up -d --build` гарантирует воспроизводимый запуск на любом сервере; Caddy выступает как единая точка входа для статики `dist/` и reverse-proxy `/api`, а также автоматически выпускает и продлевает HTTPS-сертификат.
+- **Инфраструктура:** Docker Compose (`db` + `backend` + `web`), GitHub Container Registry (GHCR).
+  - *Почему выбраны:* единый `docker compose up -d --build` гарантирует воспроизводимый запуск на любом сервере; фронтенд и Caddy упакованы в один самодостаточный образ `Dockerfile.web` (multi-stage: сборка Vite → caddy:2-alpine), поэтому на проде не нужны node/pip и исходники сборки; Caddy — единая точка входа для статики и reverse-proxy `/api` с автоматическим выпуском и продлением TLS-сертификата.
 
 ## Локальный запуск
 
@@ -86,7 +86,19 @@ Vite проксирует `/api` на `http://localhost:8000` (см. `vite.confi
 
 Прототип использует backend-API для хранения состояния заявки, отдачи PDF и генерации отчёта, поэтому оптимальный вариант деплоя — сервер с Docker:
 
-1. **VPS + Docker (основной способ):** клонировать репозиторий на сервер, создать `.env` из `.env.example` и указать там `SITE_ADDRESS=ваш-домен` (например, `example.com` или `IP-в-имени.nip.io`), затем `docker compose up -d --build`. Caddy автоматически получит TLS-сертификат от Let's Encrypt и поднимет HTTPS. Учебные данные должны находиться в каталоге `data/`.
+1. **VPS + Docker + GHCR (основной способ, настраивается автоматически CI):** образы `ghcr.io/lisangr/site-lk-backend` и `ghcr.io/lisangr/site-lk-web` собираются в GitHub Actions и пушатся с тегами `sha-<7>` и `latest`. На сервере достаточно однократно:
+   - склонировать репозиторий в `APP_DIR` (например `/opt/site-lk`);
+   - выполнить `docker login ghcr.io` с PAT (`read:packages`), если пакеты приватные;
+   - создать `.env` с `SITE_ADDRESS=ваш-домен` (например `example.com` или `IP-в-имени.nip.io`).
+
+   Дальше каждый push в `main` сам обновляет `IMAGE_TAG` в `.env`, делает `pull` и `up -d` через `docker-compose.prod.yml`; при падении smoke-проверки CI автоматически откатывается на предыдущий тег (`.prev_tag`). Caddy получит TLS-сертификат от Let's Encrypt при первом старте. Учебные данные должны находиться в каталоге `data/`.
+
+   Ручной запуск на сервере (если нужно вне CI):
+   ```bash
+   cd /opt/site-lk
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+   ```
 2. **VPS без Docker:** запустить backend через `uvicorn`, собрать фронтенд (`npm run build`) и раздавать `frontend/dist` любым статическим веб-сервером (Nginx/Caddy) с проксированием `/api` на порт backend.
 3. **Только фронтенд (без backend):** при необходимости публикации на статическом хостинге (GitHub Pages / Netlify) достаточно заменить запросы в `src/api/client.ts` на статический импорт JSON и отдавать `dist/` (при этом динамическая смена статусов в БД, сброс и серверная выгрузка отчёта будут недоступны).
 
@@ -109,7 +121,9 @@ Vite проксирует `/api` на `http://localhost:8000` (см. `vite.confi
 
 ## CI/CD и эксплуатация
 
-Настроен GitHub Actions пайплайн (`.github/workflows/ci-cd.yml`): на каждый push/PR выполняются `tsc --noEmit`, сборка Vite, линтер `ruff`, тесты `pytest` и валидация `docker compose config`. При прохождении проверок в `main` выполняется автодеплой на VPS по SSH (с верификацией `known_hosts`), обновлением контейнеров, очисткой старых образов и post-deploy smoke-проверкой доступности HTTPS и API. В `docker-compose.yml` настроены healthcheck'и и ротация логов, в Caddy — zstd/gzip и security-заголовки.
+Настроен GitHub Actions пайплайн (`.github/workflows/ci-cd.yml`). На каждый push/PR выполняются `tsc --noEmit`, сборка Vite, `ruff`, `pytest` и валидация обоих compose-файлов. Далее CI собирает и пушит в GHCR два неизменяемых образа — `site-lk-backend` и `site-lk-web` (теги `sha-<7>` + `latest` для main, слой-кэш `type=gha`). На проде используется `docker-compose.prod.yml`: только `image:` без `build:`, без публикации порта backend наружу, с лимитами памяти/CPU и ротацией логов.
+
+Деплой на VPS идёт по SSH (с верификацией `known_hosts`, секреты/переменные `VPS_*`): сервер обновляет `IMAGE_TAG` в `.env` (предыдущий сохраняется в `.prev_tag`), делает `pull` + `up -d` и проходит HTTPS smoke-проверку. При её падении шаг Rollback автоматически возвращает предыдущий тег и поднимает прошлые контейнеры — откат без участия человека. В Caddy — zstd/gzip и security-заголовки.
 
 ## Ограничения прототипа и использование AI
 
