@@ -47,9 +47,7 @@ def test_health_endpoint_without_db():
 
     async def run():
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://test"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.get("/api/health")
             assert resp.status_code == 200
             assert resp.json() == {"status": "ok"}

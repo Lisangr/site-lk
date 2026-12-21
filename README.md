@@ -183,6 +183,48 @@ ansible-playbook playbook.yml                  # применение (идем�
 `ansible-vault encrypt group_vars/all.yml`. CI проверяет `ansible-lint` и
 `ansible-playbook --syntax-check` на каждый PR/push.
 
+## Тестирование
+
+**Backend** (`backend/`, конфиг в `pyproject.toml`):
+
+- `ruff check` + `ruff format --check`, `mypy --strict` (весь `app/` типизирован);
+- `pytest` — unit-тесты парсинга `data/order.json` (копейки→рубли, исключение
+  `pending`-позиции) и интеграционные тесты API на **реальном PostgreSQL**:
+  итог по оценённым позициям (`131 786 ₽`), переходы статусов с историей,
+  `/api/orders/reset`, скачивание `invoice.pdf` и xlsx-отчёта.
+  Без доступной БД интеграционные тесты помечаются `skipped`.
+- В CI поднимается сервис `postgres:16-alpine`, применяются
+  `alembic upgrade head` + `python -m app.seed`, затем `pytest -q`.
+
+Запуск локально: `pip install -r requirements-dev.txt && pytest -q`
+(для интеграционных тестов нужен доступный Postgres, например
+`docker compose exec backend pytest -q` внутри контейнера).
+
+**Frontend** (`frontend/`): `npm run lint` (ESLint flat config +
+react-hooks), `npm test` (Vitest + React Testing Library: форматирование
+сумм, поиск/фильтрация позиций, рендер «Ожидает подбора»).
+
+## Мониторинг и наблюдаемость
+
+- **Логи**: каждый HTTP-запрос пишет JSON-строку в stdout
+  (`timestamp`, `level`, `request_id`, `method`, `path`, `status`,
+  `duration_ms`). `X-Request-ID` принимается от клиента или генерируется
+  и возвращается в ответе; Caddy проксирует его на backend.
+- **Метрики**: `prometheus-fastapi-instrumentator` отдаёт `/metrics`
+  (http_requests_total, latency-гистограмма и др.). Наружу `/metrics`
+  закрыт в Caddy (`403`) — доступен только внутри docker-сети.
+- **Стек мониторинга** (опционально, не грузит VPS по умолчанию):
+
+  ```bash
+  docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+  ```
+
+  Поднимает Prometheus (scrape `backend:8000/metrics` + `postgres_exporter`),
+  Grafana с готовым дашбордом «Customer Portal» (доступность сервисов,
+  RPS, latency p95, 5xx, соединения и транзакции Postgres) и
+  `postgres_exporter`. Порты: Grafana `3000`, Prometheus `9090`;
+  пароль администратора — `GRAFANA_ADMIN_PASSWORD` в `.env`.
+
 ## Ограничения прототипа и использование AI
 
 - Работа ведётся с одной «текущей» учебной заявкой (`/api/orders/current`) без авторизации и разграничения прав между компаниями.

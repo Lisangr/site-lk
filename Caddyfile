@@ -9,8 +9,16 @@
         -Server
     }
 
+    # Метрики Prometheus не выставляются наружу — только во внутренней сети
+    handle /metrics* {
+        respond 403
+    }
+
     handle /api/* {
-        reverse_proxy backend:8000
+        reverse_proxy backend:8000 {
+            # проброс входящего X-Request-ID (если заголовок пуст — бэкенд сгенерирует свой)
+            header_up X-Request-ID {http.request.header.X-Request-ID}
+        }
     }
 
     handle {

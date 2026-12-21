@@ -30,7 +30,7 @@ def find_data_file(ext: str) -> Path | None:
     return files[0] if files else None
 
 
-def _first(d: dict, *keys: str, default: Any = None) -> Any:
+def _first(d: dict[str, Any], *keys: str, default: Any = None) -> Any:
     for k in keys:
         if k in d and d[k] not in (None, ""):
             return d[k]
@@ -47,30 +47,32 @@ def _to_float(value: Any, kopecks: bool = False) -> float:
     return num / 100.0 if kopecks else num
 
 
-def _json_items(payload: dict) -> list[dict]:
-    items = []
+def _json_items(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
     for it in payload.get("items") or []:
         price = _to_float(_first(it, "unitPriceKopecks", "unit_price_kopecks"), kopecks=True)
         total = _to_float(_first(it, "lineTotalKopecks", "line_total_kopecks"), kopecks=True)
         qty = _to_float(_first(it, "quantity", "qty"))
         if not total and price and qty:
             total = round(price * qty, 2)
-        items.append({
-            "sku": str(_first(it, "supplierSku", "sku", "supplier_sku", default="-")),
-            "name": str(_first(it, "clientName", "name", "client_name", default="Позиция")),
-            "supplier_name": _first(it, "supplierName", "supplier_name"),
-            "unit": str(_first(it, "unit", "ед", default="шт")),
-            "quantity": qty,
-            "price": price,
-            "total": total,
-            "shipping_eta": _first(it, "shippingEta", "shipping_eta", "lead_time"),
-            "item_status": str(_first(it, "status", "item_status", default="matched")),
-        })
+        items.append(
+            {
+                "sku": str(_first(it, "supplierSku", "sku", "supplier_sku", default="-")),
+                "name": str(_first(it, "clientName", "name", "client_name", default="Позиция")),
+                "supplier_name": _first(it, "supplierName", "supplier_name"),
+                "unit": str(_first(it, "unit", "ед", default="шт")),
+                "quantity": qty,
+                "price": price,
+                "total": total,
+                "shipping_eta": _first(it, "shippingEta", "shipping_eta", "lead_time"),
+                "item_status": str(_first(it, "status", "item_status", default="matched")),
+            }
+        )
     return items
 
 
-def _csv_items(csv_file: Path) -> list[dict]:
-    items = []
+def _csv_items(csv_file: Path) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
     raw_text = csv_file.read_text(encoding="utf-8-sig")
     dialect = csv.Sniffer().sniff(raw_text[:1024], delimiters=",;")
     reader = csv.DictReader(io.StringIO(raw_text), dialect=dialect)
@@ -87,17 +89,19 @@ def _csv_items(csv_file: Path) -> list[dict]:
             total = _to_float(_first(clean, "total", "сумма"))
         if not total and price and qty:
             total = round(price * qty, 2)
-        items.append({
-            "sku": str(_first(clean, "suppliersku", "sku", "артикул", "code", default="-")),
-            "name": str(_first(clean, "clientname", "name", "наименование", "товар", default="Позиция")),
-            "supplier_name": _first(clean, "suppliername", "supplier_name", "товар_поставщика"),
-            "unit": str(_first(clean, "unit", "ед", "ед. изм.", default="шт")),
-            "quantity": qty,
-            "price": price,
-            "total": total,
-            "shipping_eta": _first(clean, "shippingeta", "shipping_eta", "срок_отгрузки", "lead_time"),
-            "item_status": str(_first(clean, "status", "item_status", "статус", default="matched")),
-        })
+        items.append(
+            {
+                "sku": str(_first(clean, "suppliersku", "sku", "артикул", "code", default="-")),
+                "name": str(_first(clean, "clientname", "name", "наименование", "товар", default="Позиция")),
+                "supplier_name": _first(clean, "suppliername", "supplier_name", "товар_поставщика"),
+                "unit": str(_first(clean, "unit", "ед", "ед. изм.", default="шт")),
+                "quantity": qty,
+                "price": price,
+                "total": total,
+                "shipping_eta": _first(clean, "shippingeta", "shipping_eta", "срок_отгрузки", "lead_time"),
+                "item_status": str(_first(clean, "status", "item_status", "статус", default="matched")),
+            }
+        )
     return items
 
 
