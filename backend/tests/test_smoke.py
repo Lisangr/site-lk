@@ -4,7 +4,8 @@ from pathlib import Path
 
 import httpx
 
-from app.main import _json_items, _to_float, app
+from app.main import app
+from app.seed import _json_items, _to_float
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 

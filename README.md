@@ -48,9 +48,39 @@ Vite проксирует `/api` на `http://localhost:8000` (см. `vite.confi
 Кнопка «Сбросить демо-данные» в шапке (или `POST /api/orders/reset`) пересоздаёт
 заявку из файлов `data/*.json` / `data/*.csv`.
 
+## Данные и миграции БД
+
+Схема БД версионируется через **Alembic** (`backend/alembic/`). При старте стека
+сервис `migrate` (init-контейнер) выполняет `alembic upgrade head`, затем
+`python -m app.seed` — идемпотентный сидинг учебной заявки из `data/`
+(пропускает непустую БД; `--force` перезаписывает). Backend стартует только
+после успешного завершения `migrate` (`service_completed_successfully`), поэтому
+миграции применяются до воркера и при деплое новых версий.
+
+Ручные команды (из `backend/`):
+
+```bash
+alembic upgrade head          # применить миграции
+alembic revision --autogenerate -m "описание"   # новая миграция
+python -m app.seed            # сидинг (только пустая БД)
+python -m app.seed --force    # перезаписать данные
+```
+
+## Резервное копирование БД
+
+Скрипты в `infra/scripts/` (запускать на VPS рядом с compose-файлами):
+
+```bash
+./infra/scripts/backup-pg.sh            # дамп -> ./backups/daily|weekly (ротация 7 дневных / 4 недельных)
+./infra/scripts/restore-pg.sh <dump>    # проверка восстановления в отдельную тестовую БД
+```
+
+Для регулярного запуска добавьте `backup-pg.sh` в cron, например ежедневно в 03:00:
+`0 3 * * * cd /opt/site-lk && ./infra/scripts/backup-pg.sh >> /var/log/pg-backup.log 2>&1`
+
 ## Данные
 
-Бэкенд при старте (или по reset) читает `data/`:
+Бэкенд читает `data/` при сидировании (сервис `migrate` при старте стека) и по reset:
 
 - `*.json` — шапка заявки: `number`, `payer`/`buyer`, `supplier`, `items[]`
   (цены в копейках: `unitPriceKopecks`, `lineTotalKopecks`; статусы позиций

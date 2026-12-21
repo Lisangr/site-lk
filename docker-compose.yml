@@ -21,6 +21,20 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build: ./backend
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app_secret_password@db:5432/customer_portal
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data:ro
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     build: ./backend
     restart: unless-stopped
@@ -45,6 +59,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:

@@ -23,6 +23,22 @@ services:
     mem_limit: 512m
     cpus: 1.0
 
+  migrate:
+    image: ghcr.io/lisangr/site-lk-backend:${IMAGE_TAG:-latest}
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgresql+asyncpg://app:app_secret_password@db:5432/customer_portal
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data:ro
+    command: sh -c "alembic upgrade head && python -m app.seed"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    mem_limit: 512m
+    cpus: 1.0
+
   backend:
     image: ghcr.io/lisangr/site-lk-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
@@ -45,6 +61,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     mem_limit: 512m
     cpus: 1.0
 
