@@ -9,7 +9,7 @@ ssh_port: 22
 
 # --- Домен и приложение ---
 site_address: example.com
-app_dir: /opt/customer-portal
+app_dir: /opt/customer-portal/site-lk
 git_repo: https://github.com/Lisangr/site-lk.git
 
 # --- GHCR (образы приватные — нужен docker login на VPS) ---

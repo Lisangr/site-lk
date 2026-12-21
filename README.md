@@ -158,7 +158,8 @@ docker compose -f docker-compose.prod.yml up -d
 ## Инфраструктура как код (Ansible)
 
 Подготовка чистого VPS (Debian 12/13, Ubuntu 24.04) воспроизводима через
-`infra/ansible/`:
+`infra/ansible/`. Ansible запускается с **Linux / macOS / WSL2**
+(нативный Windows без WSL не поддерживается):
 
 ```bash
 cd infra/ansible
@@ -173,8 +174,10 @@ ansible-playbook playbook.yml                  # применение (идем�
   (открыты только SSH/80/443).
 - **docker** — Docker Engine + Compose v2 plugin из официального репозитория,
   `daemon.json` (json-file логи 10m×3, `live-restore`).
-- **app** — `/opt/customer-portal`, `.env` из шаблона, клонирование репозитория,
-  systemd-таймер ежедневного `backup-pg.sh` (03:00), опциональный `docker login ghcr.io`.
+- **app** — репозиторий клонируется в `/opt/customer-portal/site-lk`
+  (`app_dir`; должен совпадать с `vars.APP_DIR`/`secrets.APP_DIR` в GitHub CI),
+  `.env` из шаблона рядом с compose-файлами, systemd-таймер ежедневного
+  `backup-pg.sh` (03:00), опциональный `docker login ghcr.io`.
 
 Секреты (например, `vault_ghcr_token` для приватных образов) — через Ansible Vault:
 `ansible-vault encrypt group_vars/all.yml`. CI проверяет `ansible-lint` и
