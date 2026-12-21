@@ -16,7 +16,7 @@ strict = true
 python_version = "3.12"
 
 [[tool.mypy.overrides]]
-module = ["openpyxl.*", "prometheus_fastapi_instrumentator", "prometheus_client.*"]
+module = ["openpyxl.*", "prometheus_fastapi_instrumentator", "prometheus_client.*", "slowapi.*", "sentry_sdk.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
