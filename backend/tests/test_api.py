@@ -7,6 +7,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.routes import limiter
 from app.main import app
 
 
@@ -22,6 +23,7 @@ def client():
 @pytest.fixture(autouse=True)
 def fresh_order(client):
     """Перед каждым тестом пересоздаёт демо-заявку из data/."""
+    limiter.reset()  # сброс in-memory rate-limit между тестами
     try:
         resp = client.post("/api/orders/reset")
     except Exception as exc:  # noqa: BLE001 — любой сбой соединения = нет БД

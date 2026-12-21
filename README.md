@@ -6,6 +6,54 @@
 как обрабатывается его заявка, текущий статус, выбранные товары поставщиков с ценами
 и может скачать счёт в PDF.
 
+## Архитектура
+
+```mermaid
+flowchart LR
+    subgraph Client["Клиент"]
+        Browser["Браузер<br/>(React SPA)"]
+    end
+
+    subgraph Edge["Edge / TLS"]
+        Caddy["Caddy<br/>статика + /api proxy<br/>security-заголовки, CSP,<br/>X-Request-ID, /metrics → 403"]
+    end
+
+    subgraph App["Приложение (docker compose)"]
+        FastAPI["FastAPI<br/>api → services → repositories → models<br/>JSON-логи + X-Request-ID<br/>rate-limit, /metrics"]
+        PG[("PostgreSQL 16<br/>orders, order_items,<br/>status_history")]
+        Alembic["Alembic migrate<br/>(init-контейнер)"]
+    end
+
+    subgraph Obs["Observability (опционально)"]
+        Prom["Prometheus"]
+        Graf["Grafana + дашборд"]
+        PGexp["postgres_exporter"]
+    end
+
+    subgraph CI["CI/CD (GitHub Actions)"]
+        Checks["lint · typecheck · tests<br/>vitest · pytest · e2e"]
+        Trivy["Trivy CRITICAL/HIGH"]
+        GHCR["GHCR образы<br/>sha-&lt;7&gt; (immutable)"]
+        Deploy["SSH deploy → VPS<br/>pull + up -d + smoke<br/>auto-rollback"]
+    end
+
+    Browser -->|HTTPS| Caddy
+    Caddy -->|/api/*| FastAPI
+    Caddy -->|/*| Browser
+    FastAPI --> PG
+    Alembic --> PG
+    Prom -->|scrape /metrics| FastAPI
+    Prom --> PGexp
+    PGexp --> PG
+    Prom --> Graf
+    Checks --> Trivy --> GHCR --> Deploy --> Caddy
+```
+
+Поток запроса: браузер → Caddy (TLS, заголовки, статика) → FastAPI
+(`/api/*`) → PostgreSQL. На каждый запрос сквозной `X-Request-ID` виден
+в JSON-логах Caddy и backend. Мониторинг (`docker-compose.monitoring.yml`)
+и Sentry — опциональные профили, по умолчанию выключены.
+
 ## Стек и выбор технологий
 
 - **Frontend:** React 18 + TypeScript (`strict`) + Vite, Tailwind CSS, `lucide-react`, типизированная обёртка над `fetch` (`src/api/client.ts`).
@@ -47,6 +95,30 @@ Vite проксирует `/api` на `http://localhost:8000` (см. `vite.confi
 
 Кнопка «Сбросить демо-данные» в шапке (или `POST /api/orders/reset`) пересоздаёт
 заявку из файлов `data/*.json` / `data/*.csv`.
+
+## DX: Makefile, качество кода, E2E
+
+В корне — `Makefile` (требуется `make`; на Windows — Git Bash/WSL):
+
+```bash
+make up          # docker compose up -d --build
+make down        # остановить стек
+make lint        # ruff check + format --check (backend), eslint (frontend)
+make typecheck   # mypy --strict (app/) + tsc --noEmit
+make test        # pytest (backend) + vitest (frontend)
+make e2e         # Playwright smoke (нужен поднятый стек)
+make migrate     # alembic upgrade head в контейнере backend
+make revision msg="описание"   # alembic revision --autogenerate
+make backup      # infra/scripts/backup-pg.sh
+```
+
+Backend разложен по слоям `app/api → services → repositories → models`,
+контракты — в `app/schemas.py` (pydantic), конфигурация — `app/config.py`
+(pydantic-settings, только env-переменные). На `PATCH /status` и
+`POST /reset` действует rate-limit (slowapi: 10/мин и 5/мин на IP).
+Caddy отдаёт CSP и security-заголовки; E2E-тесты Playwright
+(`frontend/e2e/order.spec.ts`) прогоняются в CI job `e2e` против полного
+стека.
 
 ## Данные и миграции БД
 

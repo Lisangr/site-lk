@@ -8,3 +8,7 @@ frontend/dist/
 .DS_Store
 .prev_tag
 backups/
+
+# Playwright
+frontend/test-results/
+frontend/playwright-report/
