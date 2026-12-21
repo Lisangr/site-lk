@@ -155,6 +155,31 @@ docker compose -f docker-compose.prod.yml up -d
 
 Деплой на VPS идёт по SSH (с верификацией `known_hosts`, секреты/переменные `VPS_*`): сервер обновляет `IMAGE_TAG` в `.env` (предыдущий сохраняется в `.prev_tag`), делает `pull` + `up -d` и проходит HTTPS smoke-проверку. При её падении шаг Rollback автоматически возвращает предыдущий тег и поднимает прошлые контейнеры — откат без участия человека. В Caddy — zstd/gzip и security-заголовки.
 
+## Инфраструктура как код (Ansible)
+
+Подготовка чистого VPS (Debian 12/13, Ubuntu 24.04) воспроизводима через
+`infra/ansible/`:
+
+```bash
+cd infra/ansible
+cp inventory.ini.example inventory.ini        # указать хост
+cp group_vars/all.yml.example group_vars/all.yml
+ansible-playbook playbook.yml --check --diff   # dry-run
+ansible-playbook playbook.yml                  # применение (идемпотентно)
+```
+
+- **security** — пользователь `deploy` (sudo только для docker-команд), sshd-hardening
+  (`PasswordAuthentication no`, `PermitRootLogin no`, свой порт), fail2ban, ufw
+  (открыты только SSH/80/443).
+- **docker** — Docker Engine + Compose v2 plugin из официального репозитория,
+  `daemon.json` (json-file логи 10m×3, `live-restore`).
+- **app** — `/opt/customer-portal`, `.env` из шаблона, клонирование репозитория,
+  systemd-таймер ежедневного `backup-pg.sh` (03:00), опциональный `docker login ghcr.io`.
+
+Секреты (например, `vault_ghcr_token` для приватных образов) — через Ansible Vault:
+`ansible-vault encrypt group_vars/all.yml`. CI проверяет `ansible-lint` и
+`ansible-playbook --syntax-check` на каждый PR/push.
+
 ## Ограничения прототипа и использование AI
 
 - Работа ведётся с одной «текущей» учебной заявкой (`/api/orders/current`) без авторизации и разграничения прав между компаниями.

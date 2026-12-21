@@ -1,0 +1,15 @@
+---
+- name: Prepare VPS for customer portal
+  hosts: portal
+  gather_facts: true
+  vars:
+    portal_user: deploy
+    ssh_port: 22
+    app_dir: /opt/customer-portal
+    git_repo: https://github.com/Lisangr/site-lk.git
+    site_address: example.com
+    docker_arch: "{{ 'amd64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' }}"
+  roles:
+    - security
+    - docker
+    - app
