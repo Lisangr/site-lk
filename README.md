@@ -206,10 +206,11 @@ react-hooks), `npm test` (Vitest + React Testing Library: форматирова
 
 ## Мониторинг и наблюдаемость
 
-- **Логи**: каждый HTTP-запрос пишет JSON-строку в stdout
-  (`timestamp`, `level`, `request_id`, `method`, `path`, `status`,
-  `duration_ms`). `X-Request-ID` принимается от клиента или генерируется
-  и возвращается в ответе; Caddy проксирует его на backend.
+- **Логи**: Caddy пишет JSON access-логи (включая `X-Request-ID`), backend —
+  JSON-строку на каждый HTTP-запрос (`timestamp`, `level`, `request_id`,
+  `method`, `path`, `status`, `duration_ms`). `X-Request-ID` принимается от
+  клиента или генерируется backend'ом и возвращается в ответе; сквозной
+  request-id виден в логах обоих сервисов. `docker compose logs` — без SSH.
 - **Метрики**: `prometheus-fastapi-instrumentator` отдаёт `/metrics`
   (http_requests_total, latency-гистограмма и др.). Наружу `/metrics`
   закрыт в Caddy (`403`) — доступен только внутри docker-сети.
@@ -226,6 +227,14 @@ react-hooks), `npm test` (Vitest + React Testing Library: форматирова
   `127.0.0.1` — наружу не торчат, доступ через SSH-туннель
   (`ssh -L 3000:127.0.0.1:3000 user@vps`); пароль администратора —
   `GRAFANA_ADMIN_PASSWORD` в `.env`.
+
+- **Трекинг ошибок (опционально)**: Sentry на backend (`SENTRY_DSN` в `.env`,
+  инициализируется только при заданном значении) и на фронтенде
+  (`VITE_SENTRY_DSN` — build-arg `Dockerfile.web` / `.env` для dev-сборки).
+  Пустой DSN = полностью выключено.
+- **Telegram-алерты**: при падении deploy-джобы GitHub Actions отправляет
+  сообщение в Telegram-бота, если заданы secrets `TELEGRAM_BOT_TOKEN` и
+  `TELEGRAM_CHAT_ID` (иначе шаг молча пропускается).
 
 ## Ограничения прототипа и использование AI
 

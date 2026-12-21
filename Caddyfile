@@ -1,4 +1,7 @@
 {$SITE_ADDRESS} {
+    # Access-логи в JSON (stderr -> docker logs): видны X-Request-ID и upstream-ответы
+    log
+
     encode zstd gzip
 
     header {

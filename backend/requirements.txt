@@ -6,3 +6,4 @@ pydantic==2.9.2
 openpyxl==3.1.5
 alembic==1.14.0
 prometheus-fastapi-instrumentator==7.0.0
+sentry-sdk[fastapi]==2.19.2

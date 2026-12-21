@@ -1,6 +1,7 @@
 import io
 import json
 import logging
+import os
 import time
 import uuid
 from datetime import datetime
@@ -19,6 +20,16 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.db import get_db
 from app.models import Order, StatusHistory
 from app.seed import find_data_file, seed_database
+
+if os.getenv("SENTRY_DSN"):
+    import sentry_sdk
+    from sentry_sdk.integrations.fastapi import FastApiIntegration
+
+    sentry_sdk.init(
+        dsn=os.environ["SENTRY_DSN"],
+        integrations=[FastApiIntegration()],
+        traces_sample_rate=0.1,
+    )
 
 app = FastAPI(
     title="Customer Portal API",
