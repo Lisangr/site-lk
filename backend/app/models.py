@@ -22,7 +22,9 @@ class Order(Base):
     raw_payload: Mapped[str] = mapped_column(Text, default="{}")
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
-    history: Mapped[list["StatusHistory"]] = relationship(back_populates="order", cascade="all, delete-orphan")
+    history: Mapped[list["StatusHistory"]] = relationship(
+        back_populates="order", cascade="all, delete-orphan", order_by="StatusHistory.id"
+    )
 
 
 class OrderItem(Base):
