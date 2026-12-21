@@ -1,0 +1,18 @@
+# Все переменные группы portal. Скопируйте в group_vars/all.yml.
+# Секреты храните только в all.yml, зашифрованном Ansible Vault:
+#   ansible-vault encrypt group_vars/all.yml
+#   ansible-vault edit group_vars/all.yml
+
+# --- SSH / пользователь ---
+portal_user: deploy
+ssh_port: 22
+
+# --- Домен и приложение ---
+site_address: example.com
+app_dir: /opt/customer-portal/site-lk
+git_repo: https://github.com/Lisangr/site-lk.git
+
+# --- GHCR (образы приватные — нужен docker login на VPS) ---
+# Задайте в all.yml, зашифрованном vault:
+#   vault_ghcr_username: your-github-username
+#   vault_ghcr_token: ghp_xxxxxxxxxxxx   # PAT с правом read:packages

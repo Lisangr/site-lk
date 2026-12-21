@@ -63,6 +63,21 @@ jobs:
       - run: docker compose config -q
       - run: docker compose -f docker-compose.prod.yml config -q
 
+  ansible:
+    name: Ansible (lint + syntax)
+    runs-on: ubuntu-latest
+    env:
+      ANSIBLE_CONFIG: infra/ansible/ansible.cfg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible ansible-lint
+      - run: ansible-galaxy collection install community.general
+      - run: ansible-lint infra/ansible
+      - run: ansible-playbook --syntax-check -i infra/ansible/inventory.ini.example infra/ansible/playbook.yml
+
   images:
     name: Build & push images (GHCR)
     needs: [frontend, backend, compose-validate]
