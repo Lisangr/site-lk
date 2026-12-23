@@ -31,3 +31,11 @@
         file_server
     }
 }
+
+mp-analytics.duckdns.org {
+    log
+
+    encode zstd gzip
+
+    reverse_proxy mp-analytics-web:80
+}

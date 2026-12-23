@@ -84,6 +84,9 @@ services:
         condition: service_healthy
     mem_limit: 256m
     cpus: 0.5
+    networks:
+      - default
+      - proxy
 
 volumes:
   pg_data:
